@@ -1,0 +1,74 @@
+import pandas as pd
+import nltk
+import re
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.cluster import KMeans
+from textblob import TextBlob
+
+# Download required nltk data
+nltk.download('stopwords')
+from nltk.corpus import stopwords
+from nltk.stem import PorterStemmer
+
+# Load dataset
+data = pd.read_csv("data/dataset.csv")
+
+# Preprocessing
+stop_words = set(stopwords.words('english'))
+stemmer = PorterStemmer()
+
+def preprocess(text):
+    text = text.lower()
+    text = re.sub(r'[^a-z\s]', '', text)
+    words = text.split()
+    words = [stemmer.stem(word) for word in words if word not in stop_words]
+    return " ".join(words)
+
+data['clean_text'] = data['text'].apply(preprocess)
+
+# Feature extraction using TF-IDF
+vectorizer = TfidfVectorizer()
+X = vectorizer.fit_transform(data['clean_text'])
+
+# -------------------------------
+# Document Clustering (KMeans)
+# -------------------------------
+kmeans = KMeans(n_clusters=3, random_state=42)
+data['cluster'] = kmeans.fit_predict(X)
+
+# -------------------------------
+# Keyword Extraction
+# -------------------------------
+feature_names = vectorizer.get_feature_names_out()
+def extract_keywords(tfidf_matrix, top_n=5):
+    keywords = []
+    for row in tfidf_matrix:
+        indices = row.toarray()[0].argsort()[-top_n:]
+        keywords.append([feature_names[i] for i in indices])
+    return keywords
+
+data['keywords'] = extract_keywords(X)
+
+# -------------------------------
+# Sentiment Analysis
+# -------------------------------
+def get_sentiment(text):
+    polarity = TextBlob(text).sentiment.polarity
+    if polarity > 0:
+        return "Positive"
+    elif polarity < 0:
+        return "Negative"
+    else:
+        return "Neutral"
+
+data['sentiment'] = data['text'].apply(get_sentiment)
+
+# -------------------------------
+# Output Results
+# -------------------------------
+print("\n===== TEXT MINING RESULTS =====\n")
+print(data[['text', 'cluster', 'keywords', 'sentiment']])
+
+# Save results
+data.to_csv("output_results.csv", index=False)
+print("\nResults saved to output_results.csv")
